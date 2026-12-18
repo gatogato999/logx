@@ -1,7 +1,9 @@
 package logx
 
 import (
+	"bytes"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,5 +64,33 @@ func TestConsoleDoesNotAffectFile(t *testing.T) {
 	l.Info("both places")
 	if !strings.Contains(file(), "both places") {
 		t.Error("file sink lost the record")
+	}
+}
+
+func TestExtraWriterAndTextFormat(t *testing.T) {
+	var buf bytes.Buffer
+	l, file := newTest(t, WithFileFormat(FormatText), WithWriter(&buf, FormatJSON))
+	l.Info("hi")
+	if !strings.Contains(file(), "level=INFO") {
+		t.Errorf("file should be text: %s", file())
+	}
+	if !strings.Contains(buf.String(), `"msg":"hi"`) {
+		t.Errorf("extra writer should get JSON: %s", buf.String())
+	}
+}
+
+func TestFileCanBeDisabled(t *testing.T) {
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	l, err := New(WithDir(dir), WithFile(false), WithWriter(&buf, FormatJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Info("only in buffer")
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("no file expected, got %v", entries)
+	}
+	if !strings.Contains(buf.String(), "only in buffer") {
+		t.Error("buffer sink got nothing")
 	}
 }

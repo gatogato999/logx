@@ -40,26 +40,32 @@ func New(opts ...Option) (*Logger, error) {
 
 	l := &Logger{}
 	l.level = lv
-	w, err := openWriter(cfg)
-	if err != nil {
-		return nil, err
-	}
-	l.closers = append(l.closers, w)
-	// jsonHand := slog.NewJSONHandler(w, hopts)
-	// multiHand := slog.NewMultiHandler(jsonHand)
-	// if cfg.console {
-	// 	multiHand = slog.NewMultiHandler(slog.NewTextHandler(os.Stderr, nil))
-	// }
-	// l.Logger = slog.New(multiHand)
 	var handlers []slog.Handler
-	handlers = append(handlers, slog.NewJSONHandler(w, hopts))
+	if cfg.file {
+		w, err := openWriter(cfg)
+		if err != nil {
+			return nil, err
+		}
+		l.closers = append(l.closers, w)
+		handlers = append(handlers, newHandler(w, cfg.fileFormat, hopts))
+	}
 	if cfg.console {
-		handlers = append(handlers, slog.NewTextHandler(os.Stderr, hopts))
+		handlers = append(handlers, newHandler(os.Stderr, FormatText, hopts))
+	}
+	for _, s := range cfg.extra {
+		handlers = append(handlers, newHandler(s.w, s.format, hopts))
 	}
 
 	lg := slog.New(combine(handlers))
 	l.Logger = lg
 	return l, nil
+}
+
+func newHandler(w io.Writer, f Format, o *slog.HandlerOptions) slog.Handler {
+	if f == FormatText {
+		return slog.NewTextHandler(w, o)
+	}
+	return slog.NewJSONHandler(w, o)
 }
 
 // openWriter creates the daily file writer from the configuration.

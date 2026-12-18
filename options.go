@@ -1,23 +1,44 @@
 package logx
 
 import (
+	"io"
 	"log/slog"
 	"time"
 )
 
+// Format selects how a log sink encodes records.
+type Format int
+
+const (
+	// FormatJSON writes one JSON object per line (default for files).
+	FormatJSON Format = iota
+	// FormatText writes slog's key=value text format (used for the console).
+	FormatText
+)
+
+type sink struct {
+	w      io.Writer
+	format Format
+}
+
 type config struct {
-	dir       string
-	now       func() time.Time
-	level     slog.Level
-	addSource bool
-	console   bool
+	dir        string
+	now        func() time.Time
+	level      slog.Level
+	addSource  bool
+	console    bool
+	fileFormat Format
+	extra      []sink
+	file       bool
 }
 
 func defaults() config {
 	return config{
-		dir:   "log",
-		now:   time.Now,
-		level: slog.LevelInfo,
+		dir:        "log",
+		now:        time.Now,
+		level:      slog.LevelInfo,
+		file:       true,
+		fileFormat: FormatJSON,
 	}
 }
 
@@ -39,3 +60,15 @@ func WithAddSource(b bool) Option { return func(c *config) { c.addSource = b } }
 
 // WithConsole turns human-readable stderr output on or off (default off).
 func WithConsole(b bool) Option { return func(c *config) { c.console = b } }
+
+// WithFile turns file logging on or off (default on).
+// Turn it off when the log need to stdout/stderr only.
+func WithFile(b bool) Option { return func(c *config) { c.file = b } }
+
+// WithFileFormat selects the file encoding (default FormatJSON).
+func WithFileFormat(f Format) Option { return func(c *config) { c.fileFormat = f } }
+
+// WithWriter adds an extra sink. Useful for tests or shipping logs elsewhere.
+func WithWriter(w io.Writer, f Format) Option {
+	return func(c *config) { c.extra = append(c.extra, sink{w, f}) }
+}
