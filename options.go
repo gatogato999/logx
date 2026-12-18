@@ -30,6 +30,9 @@ type config struct {
 	fileFormat Format
 	extra      []sink
 	file       bool
+	service    string
+	version    string
+	hostname   bool
 }
 
 func defaults() config {
@@ -72,3 +75,13 @@ func WithFileFormat(f Format) Option { return func(c *config) { c.fileFormat = f
 func WithWriter(w io.Writer, f Format) Option {
 	return func(c *config) { c.extra = append(c.extra, sink{w, f}) }
 }
+
+// WithService adds a "service" field to every record.
+func WithService(name string) Option { return func(c *config) { c.service = name } }
+
+// WithVersion adds a "version" field.
+// If omitted, the VCS revision from the build info is used when available.
+func WithVersion(name string) Option { return func(c *config) { c.version = name } }
+
+// WithHostname turns the "host" field on or off (default off).
+func WithHostname(b bool) Option { return func(c *config) { c.hostname = b } }

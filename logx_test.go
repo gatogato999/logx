@@ -2,6 +2,7 @@ package logx
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -92,5 +93,20 @@ func TestFileCanBeDisabled(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "only in buffer") {
 		t.Error("buffer sink got nothing")
+	}
+}
+
+func TestStandardFields(t *testing.T) {
+	l, file := newTest(t, WithService("svc"), WithVersion("v1"), WithHostname(true))
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal("couldn't get the hostname")
+	}
+	l.Info("x")
+	out := file()
+	for _, want := range []string{`"service":"svc"`, `"version":"v1"`, fmt.Sprintf(`"host":"%s"`, host)} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
 	}
 }

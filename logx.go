@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime/debug"
 )
 
 // Logger is a *slog.Logger plus lifecycle helpers.
@@ -57,6 +58,26 @@ func New(opts ...Option) (*Logger, error) {
 	}
 
 	lg := slog.New(combine(handlers))
+
+	var attrs []any
+	if cfg.service != "" {
+		attrs = append(attrs, "service", cfg.service)
+	}
+	ver := cfg.version
+	if ver == "" {
+		ver = buildVersion()
+	}
+	if ver != "" {
+		attrs = append(attrs, "version", ver)
+	}
+	if cfg.hostname {
+		if host, err := os.Hostname(); err == nil {
+			attrs = append(attrs, "host", host)
+		}
+	}
+	if len(attrs) > 0 {
+		lg = lg.With(attrs...)
+	}
 	l.Logger = lg
 	return l, nil
 }
@@ -133,4 +154,23 @@ func (m *multiHandler) WithGroup(name string) slog.Handler {
 		hs[i] = h.WithGroup(name)
 	}
 	return &multiHandler{hs}
+}
+
+func buildVersion() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, s := range bi.Settings {
+		if s.Key == "vcs.revision" && s.Value != "" {
+			if len(s.Value) > 8 {
+				return s.Value[:8]
+			}
+			return s.Value
+		}
+	}
+	if v := bi.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	return ""
 }
