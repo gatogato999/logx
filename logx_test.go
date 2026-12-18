@@ -110,3 +110,17 @@ func TestStandardFields(t *testing.T) {
 		}
 	}
 }
+
+func TestFileFailureStillReturnsUsableLogger(t *testing.T) {
+	// a regular file where the log directory should be
+	bad := filepath.Join(t.TempDir(), "afile")
+	_ = os.WriteFile(bad, []byte("x"), 0o600)
+	l, err := New(WithDir(filepath.Join(bad, "sub")))
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if l == nil || l.Logger == nil {
+		t.Fatal("logger must still be usable")
+	}
+	l.Info("goes to stderr, must not panic")
+}

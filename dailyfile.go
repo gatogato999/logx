@@ -10,11 +10,12 @@ import (
 // dailyWriter appends to <dir>/yyyy-mm-dd.log and switches to a new file
 // when the date changes. The file stays open between writes.
 type dailyWriter struct {
-	mu  sync.Mutex
-	dir string
-	now func() time.Time
-	day string
-	f   *os.File
+	mu     sync.Mutex
+	dir    string
+	now    func() time.Time
+	day    string
+	f      *os.File
+	closed bool
 }
 
 const (
@@ -39,6 +40,7 @@ func (w *dailyWriter) today() string { return w.now().Format(dayLayout) }
 func (w *dailyWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.closed = true
 	if w.f == nil {
 		return nil
 	}
@@ -47,16 +49,24 @@ func (w *dailyWriter) Close() error {
 	return err
 }
 
+// Write never loses a record: if the file cannot be opened or written (disk
+// full, directory removed, ...), the record goes to stderr instead.
 func (w *dailyWriter) Write(b []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if day := w.today(); day != w.day {
+	if w.closed {
+		return 0, os.ErrClosed
+	}
+	if day := w.today(); day != w.day || w.f == nil {
 		if err := w.rotate(day); err != nil {
-			return 0, err
+			return os.Stderr.Write(b)
 		}
 	}
-	return w.f.Write(b)
+	if _, err := w.f.Write(b); err != nil {
+		return os.Stderr.Write(b)
+	}
+	return len(b), nil
 }
 
 func (w *dailyWriter) rotate(day string) error {

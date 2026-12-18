@@ -85,3 +85,11 @@ func TestNewWriterFailsWhenDirIsAFile(t *testing.T) {
 		t.Error("expected an error")
 	}
 }
+
+func TestWriteAfterCloseFails(t *testing.T) {
+	w := newTestWriter(t, t.TempDir(), newClock(2026, 12, 10, 10, 0), 0)
+	_ = w.Close()
+	if _, err := w.Write([]byte("x")); err == nil {
+		t.Error("write after Close should fail")
+	}
+}

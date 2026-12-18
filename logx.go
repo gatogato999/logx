@@ -26,7 +26,8 @@ func (l *Logger) Level() slog.Level {
 }
 
 // New builds a logger from the defaults and the given options.
-// If the log file cannot be opened it returns an error.
+// The returned logger is always usable: if the log file cannot be opened,
+// records go to stderr and the error is returned so the caller can decide whether to care.
 func New(opts ...Option) (*Logger, error) {
 	cfg := defaults()
 	for _, o := range opts {
@@ -42,13 +43,16 @@ func New(opts ...Option) (*Logger, error) {
 	l := &Logger{}
 	l.level = lv
 	var handlers []slog.Handler
+	var firstErr error
 	if cfg.file {
 		w, err := openWriter(cfg)
 		if err != nil {
-			return nil, err
+			firstErr = err
+			cfg.console = true // never lose logs silently
+		} else {
+			l.closers = append(l.closers, w)
+			handlers = append(handlers, newHandler(w, cfg.fileFormat, hopts))
 		}
-		l.closers = append(l.closers, w)
-		handlers = append(handlers, newHandler(w, cfg.fileFormat, hopts))
 	}
 	if cfg.console {
 		handlers = append(handlers, newHandler(os.Stderr, FormatText, hopts))
@@ -79,7 +83,7 @@ func New(opts ...Option) (*Logger, error) {
 		lg = lg.With(attrs...)
 	}
 	l.Logger = lg
-	return l, nil
+	return l, firstErr
 }
 
 func newHandler(w io.Writer, f Format, o *slog.HandlerOptions) slog.Handler {
