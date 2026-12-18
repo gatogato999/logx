@@ -124,3 +124,20 @@ func TestFileFailureStillReturnsUsableLogger(t *testing.T) {
 	}
 	l.Info("goes to stderr, must not panic")
 }
+
+func TestInitSetsDefaultLogger(t *testing.T) {
+	prev := slog.Default()
+	defer slog.SetDefault(prev)
+
+	dir := t.TempDir()
+	clk := newClock(2026, 12, 10, 12, 0)
+	l, err := Init(WithDir(dir), withClock(clk.now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	slog.Info("via default")
+	_ = l.Close()
+	if !strings.Contains(read(t, filepath.Join(dir, "2026-12-10.log")), "via default") {
+		t.Error("slog.Info should reach the log file")
+	}
+}

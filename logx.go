@@ -25,6 +25,14 @@ func (l *Logger) Level() slog.Level {
 	return l.level.Level()
 }
 
+// Init is New followed by slog.SetDefault, so slog.Info(...) and the standard
+// log package use the configured logger everywhere in the program.
+func Init(opts ...Option) (*Logger, error) {
+	l, err := New(opts...)
+	slog.SetDefault(l.Logger)
+	return l, err
+}
+
 // New builds a logger from the defaults and the given options.
 // The returned logger is always usable: if the log file cannot be opened,
 // records go to stderr and the error is returned so the caller can decide whether to care.
