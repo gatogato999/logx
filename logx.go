@@ -9,6 +9,17 @@ import (
 type Logger struct {
 	*slog.Logger
 	closers []io.Closer
+	level   *slog.LevelVar
+}
+
+// SetLevel changes the minimum level at runtime.
+func (l *Logger) SetLevel(lvl slog.Level) {
+	l.level.Set(lvl)
+}
+
+// Level returns the current minimum level.
+func (l *Logger) Level() slog.Level {
+	return l.level.Level()
 }
 
 // New builds a logger from the defaults and the given options.
@@ -18,8 +29,15 @@ func New(opts ...Option) (*Logger, error) {
 	for _, o := range opts {
 		o(&cfg)
 	}
-	hopts := &slog.HandlerOptions{}
+	lv := new(slog.LevelVar)
+	lv.Set(cfg.level)
+	hopts := &slog.HandlerOptions{
+		Level:     lv,
+		AddSource: cfg.addSource,
+	}
+
 	l := &Logger{}
+	l.level = lv
 	w, err := openWriter(cfg)
 	if err != nil {
 		return nil, err

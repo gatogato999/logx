@@ -1,6 +1,7 @@
 package logx
 
 import (
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,5 +31,28 @@ func TestNewWritesJSONToDailyFile(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in %s", want, out)
 		}
+	}
+}
+
+func TestSetLevelAtRuntime(t *testing.T) {
+	l, file := newTest(t)
+	l.Debug("hidden")
+	l.SetLevel(slog.LevelDebug)
+	l.Debug("shown")
+	if l.Level() != slog.LevelDebug {
+		t.Errorf("Level() = %v", l.Level())
+	}
+	if out := file(); strings.Contains(out, "hidden") || !strings.Contains(out, "shown") {
+		t.Fatalf("level switch failed: %s", out)
+	}
+}
+
+func TestWithLevelAndSource(t *testing.T) {
+	l, file := newTest(t, WithLevel(slog.LevelWarn), WithAddSource(true))
+	l.Info("hidden")
+	l.Warn("shown")
+	out := file()
+	if strings.Contains(out, "hidden") || !strings.Contains(out, `"source"`) {
+		t.Errorf("unexpected: %s", out)
 	}
 }
