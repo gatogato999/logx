@@ -3,7 +3,6 @@ package logx
 import (
 	"io"
 	"log/slog"
-	"time"
 )
 
 // Logger is a *slog.Logger plus lifecycle helpers.
@@ -12,14 +11,27 @@ type Logger struct {
 	closers []io.Closer
 }
 
-// New returns a logger that appends JSON records to log/yyyy-mm-dd.log and
-// switches to a new file when the date changes.
-func New() (*Logger, error) {
-	w, err := newDailyWriter("log", time.Now)
+// New builds a logger from the defaults and the given options.
+// If the log file cannot be opened it returns an error.
+func New(opts ...Option) (*Logger, error) {
+	cfg := defaults()
+	for _, o := range opts {
+		o(&cfg)
+	}
+	hopts := &slog.HandlerOptions{}
+	l := &Logger{}
+	w, err := openWriter(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return &Logger{Logger: slog.New(slog.NewJSONHandler(w, nil)), closers: []io.Closer{w}}, nil
+	l.closers = append(l.closers, w)
+	l.Logger = slog.New(slog.NewJSONHandler(w, hopts))
+	return l, nil
+}
+
+// openWriter creates the daily file writer from the configuration.
+func openWriter(cfg config) (*dailyWriter, error) {
+	return newDailyWriter(cfg.dir, cfg.now)
 }
 
 // Close closes the log file. Safe to call more than once.
