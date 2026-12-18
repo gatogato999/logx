@@ -56,3 +56,11 @@ func TestWithLevelAndSource(t *testing.T) {
 		t.Errorf("unexpected: %s", out)
 	}
 }
+
+func TestConsoleDoesNotAffectFile(t *testing.T) {
+	l, file := newTest(t, WithConsole(true))
+	l.Info("both places")
+	if !strings.Contains(file(), "both places") {
+		t.Error("file sink lost the record")
+	}
+}

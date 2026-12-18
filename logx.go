@@ -1,8 +1,10 @@
 package logx
 
 import (
+	"context"
 	"io"
 	"log/slog"
+	"os"
 )
 
 // Logger is a *slog.Logger plus lifecycle helpers.
@@ -43,7 +45,20 @@ func New(opts ...Option) (*Logger, error) {
 		return nil, err
 	}
 	l.closers = append(l.closers, w)
-	l.Logger = slog.New(slog.NewJSONHandler(w, hopts))
+	// jsonHand := slog.NewJSONHandler(w, hopts)
+	// multiHand := slog.NewMultiHandler(jsonHand)
+	// if cfg.console {
+	// 	multiHand = slog.NewMultiHandler(slog.NewTextHandler(os.Stderr, nil))
+	// }
+	// l.Logger = slog.New(multiHand)
+	var handlers []slog.Handler
+	handlers = append(handlers, slog.NewJSONHandler(w, hopts))
+	if cfg.console {
+		handlers = append(handlers, slog.NewTextHandler(os.Stderr, hopts))
+	}
+
+	lg := slog.New(combine(handlers))
+	l.Logger = lg
 	return l, nil
 }
 
@@ -61,4 +76,55 @@ func (l *Logger) Close() error {
 		}
 	}
 	return first
+}
+
+// combine returns one handler that feeds all the given handlers.
+func combine(handlers []slog.Handler) slog.Handler {
+	switch len(handlers) {
+	case 0:
+		return slog.NewTextHandler(io.Discard, nil)
+	case 1:
+		return handlers[0]
+	}
+	return &multiHandler{handlers: handlers}
+}
+
+// multiHandler records out to several handlers.
+type multiHandler struct{ handlers []slog.Handler }
+
+func (m *multiHandler) Enabled(ctx context.Context, l slog.Level) bool {
+	for _, h := range m.handlers {
+		if h.Enabled(ctx, l) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *multiHandler) Handle(ctx context.Context, r slog.Record) error {
+	var first error
+	for _, h := range m.handlers {
+		if h.Enabled(ctx, r.Level) {
+			if err := h.Handle(ctx, r.Clone()); err != nil && first == nil {
+				first = err
+			}
+		}
+	}
+	return first
+}
+
+func (m *multiHandler) WithAttrs(a []slog.Attr) slog.Handler {
+	hs := make([]slog.Handler, len(m.handlers))
+	for i, h := range m.handlers {
+		hs[i] = h.WithAttrs(a)
+	}
+	return &multiHandler{hs}
+}
+
+func (m *multiHandler) WithGroup(name string) slog.Handler {
+	hs := make([]slog.Handler, len(m.handlers))
+	for i, h := range m.handlers {
+		hs[i] = h.WithGroup(name)
+	}
+	return &multiHandler{hs}
 }

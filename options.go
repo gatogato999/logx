@@ -10,6 +10,7 @@ type config struct {
 	now       func() time.Time
 	level     slog.Level
 	addSource bool
+	console   bool
 }
 
 func defaults() config {
@@ -35,3 +36,6 @@ func WithLevel(lvl slog.Level) Option { return func(c *config) { c.level = lvl }
 
 // WithAddSource adds file:line of the log call to every record.
 func WithAddSource(b bool) Option { return func(c *config) { c.addSource = b } }
+
+// WithConsole turns human-readable stderr output on or off (default off).
+func WithConsole(b bool) Option { return func(c *config) { c.console = b } }
