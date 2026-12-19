@@ -33,6 +33,7 @@ type config struct {
 	service    string
 	version    string
 	hostname   bool
+	redactKeys []string
 }
 
 func defaults() config {
@@ -84,3 +85,9 @@ func WithVersion(name string) Option { return func(c *config) { c.version = name
 
 // WithHostname turns the "host" field on or off (default off).
 func WithHostname(b bool) Option { return func(c *config) { c.hostname = b } }
+
+// WithRedactKeys extends the built-in list of attribute keys whose values are
+// replaced by <first-4-chars>+[REDACTED]. Matching ignores case, '_', '-' and spaces.
+func WithRedactKeys(keys ...string) Option {
+	return func(c *config) { c.redactKeys = append(c.redactKeys, keys...) }
+}

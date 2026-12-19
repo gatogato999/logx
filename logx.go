@@ -49,8 +49,9 @@ func New(opts ...Option) (*Logger, error) {
 	lv := new(slog.LevelVar)
 	lv.Set(cfg.level)
 	hopts := &slog.HandlerOptions{
-		Level:     lv,
-		AddSource: cfg.addSource,
+		Level:       lv,
+		AddSource:   cfg.addSource,
+		ReplaceAttr: newReplacer(cfg.redactKeys),
 	}
 
 	l := &Logger{}

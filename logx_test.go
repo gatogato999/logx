@@ -147,3 +147,21 @@ func TestDefaultDirEndsWithLog(t *testing.T) {
 		t.Errorf("defaultDir() = %q", got)
 	}
 }
+
+func TestRedaction(t *testing.T) {
+	l, file := newTest(t, WithRedactKeys("iban"))
+	l.Info("login", "Password", "hunter2", "API_KEY", "k", "iban", "SD123", "user", "ann")
+	out := file()
+	t.Logf("\n output is %s ", out)
+	for _, secret := range []string{"hunter2", "SD123", `"k"`} {
+		if strings.Contains(out, secret) {
+			t.Errorf("secret %q leaked: %s", secret, out)
+		}
+	}
+	if !strings.Contains(out, `"user":"ann"`) {
+		t.Errorf("normal field lost: %s", out)
+	}
+	if strings.Count(out, "[REDACTED]") != 3 {
+		t.Errorf("expected 3 redactions: %s", out)
+	}
+}
