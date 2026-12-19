@@ -1,4 +1,4 @@
-package logxtest
+package logxtest_test
 
 import (
 	"testing"
