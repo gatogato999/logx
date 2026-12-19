@@ -1,8 +1,12 @@
 package logx
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
+	"unicode/utf8"
 )
 
 const redacted = "[REDACTED]"
@@ -20,10 +24,14 @@ func newReplacer(extra []string) func([]string, slog.Attr) slog.Attr {
 	set := sensitiveSet(extra)
 	return func(groups []string, a slog.Attr) slog.Attr {
 		if _, hit := set[normKey(a.Key)]; hit {
-			return slog.String(a.Key, firstN(a.Value.String(), 4)+redacted)
+			return slog.String(a.Key, maskString(a.Value.String()))
 		}
 		return a
 	}
+}
+
+func maskString(s string) string {
+	return firstN(s, 4) + redacted
 }
 
 func firstN(s string, n int) string {
@@ -54,4 +62,54 @@ func sensitiveSet(extra []string) map[string]struct{} {
 		set[normKey(k)] = struct{}{}
 	}
 	return set
+}
+
+// MaskBody prepares a request/response body for logging: JSON values under
+// sensitive keys are replaced by [REDACTED] and the result is cut to maxBytes
+// (0 = no limit). Non-JSON bodies are only truncated, so do not log form or
+// XML bodies that may hold secrets. Key order of JSON objects is not preserved.
+func MaskBody(body []byte, maxBytes int, extraKeys ...string) string {
+	set := sensitiveSet(extraKeys)
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var v any
+	out := string(body)
+	if err := dec.Decode(&v); err == nil {
+		maskValue(v, set)
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if enc.Encode(v) == nil {
+			out = strings.TrimRight(buf.String(), "\n")
+		}
+	}
+	if maxBytes > 0 && len(out) > maxBytes {
+		n := maxBytes
+		for n > 0 && !utf8.RuneStart(out[n]) {
+			n--
+		}
+		out = fmt.Sprintf("%s…(%d more bytes)", out[:n], len(out)-n)
+	}
+	return out
+}
+
+func maskValue(v any, set map[string]struct{}) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			if _, hit := set[normKey(k)]; hit {
+				if s, ok := val.(string); ok {
+					t[k] = maskString(s)
+				} else {
+					t[k] = redacted
+				}
+				continue
+			}
+			maskValue(val, set)
+		}
+	case []any:
+		for _, val := range t {
+			maskValue(val, set)
+		}
+	}
 }

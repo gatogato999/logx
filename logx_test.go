@@ -152,7 +152,6 @@ func TestRedaction(t *testing.T) {
 	l, file := newTest(t, WithRedactKeys("iban"))
 	l.Info("login", "Password", "hunter2", "API_KEY", "k", "iban", "SD123", "user", "ann")
 	out := file()
-	t.Logf("\n output is %s ", out)
 	for _, secret := range []string{"hunter2", "SD123", `"k"`} {
 		if strings.Contains(out, secret) {
 			t.Errorf("secret %q leaked: %s", secret, out)
@@ -163,5 +162,26 @@ func TestRedaction(t *testing.T) {
 	}
 	if strings.Count(out, "[REDACTED]") != 3 {
 		t.Errorf("expected 3 redactions: %s", out)
+	}
+}
+
+func TestMaskBody(t *testing.T) {
+	in := `{"mdn":"249912345678","otp":"1234","nested":{"Password":"p","n":12345678901234567890},"list":[{"token":"t"}]}`
+	out := MaskBody([]byte(in), 0, "otp")
+	// t.Logf("\n\n\n output is %s \n\n\n", out)
+	for _, leak := range []string{`"1234"`, `"p"`, `"t"`} {
+		if strings.Contains(out, leak) {
+			t.Errorf("leak %s in %s", leak, out)
+		}
+	}
+	if !strings.Contains(out, "249912345678") || !strings.Contains(out, "12345678901234567890") {
+		t.Errorf("non-secret data altered: %s", out)
+	}
+	cut := MaskBody([]byte(strings.Repeat("é", 100)), 11)
+	if !strings.Contains(cut, "more bytes") {
+		t.Errorf("not truncated: %s", cut)
+	}
+	if got := MaskBody([]byte("not json"), 0); got != "not json" {
+		t.Errorf("plain body changed: %s", got)
 	}
 }
