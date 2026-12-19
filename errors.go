@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 )
 
 type attrError struct {
@@ -50,6 +51,9 @@ func attrsOf(err error) []slog.Attr {
 func errorAttrs(err error) []slog.Attr {
 	out := []slog.Attr{slog.String("message", err.Error())}
 	out = append(out, attrsOf(err)...)
+	if st, ok := stackOf(err); ok {
+		out = append(out, slog.String("stack_trace", st))
+	}
 
 	if j, ok := err.(interface{ Unwrap() []error }); ok {
 		for i, e := range j.Unwrap() {
@@ -63,4 +67,14 @@ func errorAttrs(err error) []slog.Attr {
 		}
 	}
 	return out
+}
+
+func stackOf(err error) (string, bool) {
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		m := reflect.ValueOf(e).MethodByName("StackTrace")
+		if m.IsValid() && m.Type().NumIn() == 0 && m.Type().NumOut() == 1 {
+			return fmt.Sprintf("%+v", m.Call(nil)[0].Interface()), true
+		}
+	}
+	return "", false
 }

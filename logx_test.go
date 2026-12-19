@@ -217,3 +217,16 @@ func TestJoinedErrors(t *testing.T) {
 		}
 	}
 }
+
+type stackErr struct{}
+
+func (*stackErr) Error() string      { return "with stack" }
+func (*stackErr) StackTrace() string { return "frame1\nframe2" }
+
+func TestStackTraceDetectedWithoutImport(t *testing.T) {
+	l, file := newTest(t)
+	l.Error("x", "error", &stackErr{})
+	if !strings.Contains(file(), "stack_trace") {
+		t.Fatalf("no stack_trace: %s", file())
+	}
+}
