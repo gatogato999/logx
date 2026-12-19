@@ -2,6 +2,9 @@ package logx
 
 import (
 	"bytes"
+	"fmt"
+	"log"
+	"log/slog"
 	"strings"
 	"testing"
 )
@@ -75,5 +78,37 @@ func TestMask(t *testing.T) {
 	}
 	if strings.Contains(out, "never-logged") || strings.Contains(out, "tok-123456") {
 		t.Errorf("hidden or secret field leaked: %s", out)
+	}
+}
+
+func TestMaskIsSafeWithFmtAndStdLog(t *testing.T) {
+	in := struct {
+		Mdn      string
+		Password string
+	}{"2234234", "hunter2hunter2"}
+
+	// fmt verbs must print the masked JSON, never the raw struct or the key list
+	for _, got := range []string{
+		fmt.Sprint(Mask(in)), fmt.Sprintf("%v", Mask(in)), fmt.Sprintf("%+v", Mask(in)),
+		fmt.Sprintf("%#v", Mask(in)), fmt.Sprintf("%s", Mask(in)),
+	} {
+		// t.Logf("\n\n\n output is %s \n\n\n", got)
+		if strings.Contains(got, "hunter2") || strings.Contains(got, "accesstoken") {
+			t.Errorf("fmt leaked: %s", got)
+		}
+		if !strings.Contains(got, `"Mdn":"2234234"`) {
+			t.Errorf("fmt output should be the masked JSON: %s", got)
+		}
+	}
+
+	// the standard log package, routed through slog (as Init does)
+	prev := slog.Default()
+	defer slog.SetDefault(prev)
+	var buf bytes.Buffer
+	l, _ := New(WithFile(false), WithHostname(false), WithWriter(&buf, FormatText))
+	slog.SetDefault(l.Logger)
+	log.Println(Mask(in))
+	if out := buf.String(); strings.Contains(out, "hunter2") || !strings.Contains(out, "Mdn") {
+		t.Errorf("log.Println leaked or lost data: %s", out)
 	}
 }

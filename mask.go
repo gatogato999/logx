@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 )
 
 // Mask returns a value for logging a struct, map, slice, or JSON text
@@ -31,15 +32,15 @@ type masked struct {
 	max int
 }
 
+// LogValue is what slog calls: objects become nested attributes.
 func (m masked) LogValue() slog.Value {
-	tree, text, err := decodeAny(m.v)
+	tree, text, err := m.prepare()
 	if err != nil {
 		return slog.StringValue("[unloggable: " + err.Error() + "]")
 	}
-	if tree == nil && text != "" { // not JSON: log as plain (truncated) text
+	if text != "" { // not JSON: log as plain (truncated) text
 		return slog.StringValue(cut(text, m.max))
 	}
-	maskValue(tree, m.set)
 	return toValue(tree, m.max)
 }
 
@@ -106,3 +107,36 @@ func cut(s string, max int) string {
 }
 
 func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
+
+// prepare decodes the value and masks it.
+// text is set instead of tree when the value is not JSON.
+func (m masked) prepare() (tree any, text string, err error) {
+	tree, text, err = decodeAny(m.v)
+	if err == nil && text == "" {
+		maskValue(tree, m.set)
+	}
+	return tree, text, err
+}
+
+// String is what fmt, log.Print and %v call. slog only resolves LogValue
+// inside its own handlers, so without this the raw value (and the key list)
+// would be printed unmasked.
+func (m masked) String() string {
+	tree, text, err := m.prepare()
+	if err != nil {
+		return "[unloggable: " + err.Error() + "]"
+	}
+	if text != "" {
+		return cut(text, m.max)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(tree); err != nil {
+		return "[unloggable: " + err.Error() + "]"
+	}
+	return cut(strings.TrimRight(buf.String(), "\n"), m.max)
+}
+
+// GoString covers %#v.
+func (m masked) GoString() string { return m.String() }
