@@ -2,6 +2,7 @@ package logx
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 )
 
@@ -49,5 +50,17 @@ func attrsOf(err error) []slog.Attr {
 func errorAttrs(err error) []slog.Attr {
 	out := []slog.Attr{slog.String("message", err.Error())}
 	out = append(out, attrsOf(err)...)
+
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		for i, e := range j.Unwrap() {
+			if e == nil {
+				continue
+			}
+			out = append(out, slog.Attr{
+				Key:   fmt.Sprintf("error_%d", i+1),
+				Value: slog.GroupValue(errorAttrs(e)...),
+			})
+		}
+	}
 	return out
 }

@@ -191,7 +191,7 @@ func TestErrorAttrs(t *testing.T) {
 	l, file := newTest(t)
 	err := WithAttrs(fmt.Errorf("wrap: %w", errors.New("boom")), "refrence", "qwertyuiop999")
 	l.Error("failed", "error", err)
-	t.Logf("\n\n\n output is %s \n\n\n", file())
+	// t.Logf("\n\n\n output is %s \n\n\n", file())
 	if want := `"error":{"message":"wrap: boom","refrence":"qwertyuiop999"}`; !strings.Contains(
 		file(),
 		want,
@@ -203,5 +203,17 @@ func TestErrorAttrs(t *testing.T) {
 	}
 	if !errors.Is(err, errors.Unwrap(errors.Unwrap(err))) {
 		t.Error("errors.Is chain broken")
+	}
+}
+
+func TestJoinedErrors(t *testing.T) {
+	l, file := newTest(t)
+	l.Error("joined", "error", errors.Join(errors.New("a"), errors.New("b")))
+	out := file()
+	// t.Logf("\n\n\n output is %s \n\n\n", file())
+	for _, want := range []string{`"error_1":{"message":"a"}`, `"error_2":{"message":"b"}`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in:\n%s", want, out)
+		}
 	}
 }
