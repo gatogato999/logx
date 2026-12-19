@@ -24,7 +24,7 @@ func Middleware(logger *slog.Logger) func(http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
-			level := slog.LevelInfo
+			level := levelFor(status)
 			lg.Log(r.Context(), level, "request served",
 				"method", r.Method,
 				"path", r.URL.Path,
@@ -33,6 +33,16 @@ func Middleware(logger *slog.Logger) func(http.Handler) http.Handler {
 			)
 		})
 	}
+}
+
+func levelFor(status int) slog.Level {
+	switch {
+	case status >= 500:
+		return slog.LevelError
+	case status >= 400:
+		return slog.LevelWarn
+	}
+	return slog.LevelInfo
 }
 
 // recorder remembers the status code a handler wrote.

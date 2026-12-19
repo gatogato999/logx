@@ -52,3 +52,32 @@ func TestOneLinePerRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestLevelFollowsStatus(t *testing.T) {
+	lg, buf := logxtest.New()
+	mux := http.NewServeMux()
+	mux.HandleFunc(
+		"/bad",
+		func(w http.ResponseWriter, r *http.Request) { http.Error(w, "no", 400) },
+	)
+	mux.HandleFunc("/boom", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) })
+	mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) {})
+	h := httplog.Middleware(lg)(mux)
+	serve(t, h, "GET", "/ok", nil)
+	serve(t, h, "POST", "/bad", nil)
+	serve(t, h, "GET", "/boom", nil)
+
+	want := []struct {
+		level  string
+		status float64
+	}{{"INFO", 200}, {"WARN", 400}, {"ERROR", 503}}
+	lines := logxtest.Lines(buf)
+	if len(lines) != 3 {
+		t.Fatalf("want 3 lines, got %v", lines)
+	}
+	for i, w := range want {
+		if lines[i]["level"] != w.level || lines[i]["status"] != w.status {
+			t.Errorf("line %d: %v", i, lines[i])
+		}
+	}
+}
