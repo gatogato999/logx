@@ -1,8 +1,10 @@
 package logx
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -15,6 +17,17 @@ const (
 	// FormatText writes slog's key=value text format (used for the console).
 	FormatText
 )
+
+// ParseFormat parses "json" or "text" (case-insensitive).
+func ParseFormat(s string) (Format, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "json":
+		return FormatJSON, nil
+	case "text":
+		return FormatText, nil
+	}
+	return FormatJSON, fmt.Errorf("logx: unknown format %q (want json or text)", s)
+}
 
 type sink struct {
 	w      io.Writer
@@ -34,6 +47,7 @@ type config struct {
 	version    string
 	hostname   bool
 	redactKeys []string
+	errs       []error
 }
 
 func defaults() config {
@@ -44,6 +58,10 @@ func defaults() config {
 		fileFormat: FormatJSON,
 	}
 }
+
+// fail records a problem found while applying an option. New returns it
+// after building the logger, so bad settings never stop logging.
+func (c *config) fail(err error) { c.errs = append(c.errs, err) }
 
 // Option configures New / Init.
 type Option func(*config)
@@ -57,6 +75,14 @@ func withClock(now func() time.Time) Option { return func(c *config) { c.now = n
 // WithLevel sets the minimum level (default Info).
 // It can be changed later with Logger.SetLevel.
 func WithLevel(lvl slog.Level) Option { return func(c *config) { c.level = lvl } }
+
+// ParseLevel parses a level name such as "debug", "info", "warn" or "error".
+// Case and surrounding spaces are ignored. slog's offset form ("info+2") works too.
+func ParseLevel(s string) (slog.Level, error) {
+	var l slog.Level
+	err := l.UnmarshalText([]byte(strings.TrimSpace(s)))
+	return l, err
+}
 
 // WithAddSource adds file:line of the log call to every record.
 func WithAddSource(b bool) Option { return func(c *config) { c.addSource = b } }

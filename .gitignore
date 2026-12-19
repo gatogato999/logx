@@ -33,5 +33,5 @@ go.work.sum
 # .idea/
 # .vscode/
 check.sh
-  log/
+log/
 release.sh
