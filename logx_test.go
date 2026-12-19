@@ -2,6 +2,7 @@ package logx
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -183,5 +184,24 @@ func TestMaskBody(t *testing.T) {
 	}
 	if got := MaskBody([]byte("not json"), 0); got != "not json" {
 		t.Errorf("plain body changed: %s", got)
+	}
+}
+
+func TestErrorAttrs(t *testing.T) {
+	l, file := newTest(t)
+	err := WithAttrs(fmt.Errorf("wrap: %w", errors.New("boom")), "refrence", "qwertyuiop999")
+	l.Error("failed", "error", err)
+	t.Logf("\n\n\n output is %s \n\n\n", file())
+	if want := `"error":{"message":"wrap: boom","refrence":"qwertyuiop999"}`; !strings.Contains(
+		file(),
+		want,
+	) {
+		t.Errorf("missing %s in:\n%s", want, file())
+	}
+	if WithAttrs(nil, "k", "v") != nil {
+		t.Error("WithAttrs(nil) must be nil")
+	}
+	if !errors.Is(err, errors.Unwrap(errors.Unwrap(err))) {
+		t.Error("errors.Is chain broken")
 	}
 }

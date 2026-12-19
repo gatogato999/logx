@@ -23,8 +23,16 @@ var defaultSensitive = []string{
 func newReplacer(extra []string) func([]string, slog.Attr) slog.Attr {
 	set := sensitiveSet(extra)
 	return func(groups []string, a slog.Attr) slog.Attr {
+		// for masking
 		if _, hit := set[normKey(a.Key)]; hit {
 			return slog.String(a.Key, maskString(a.Value.String()))
+		}
+		switch a.Value.Kind() {
+		// for error attributes
+		case slog.KindAny:
+			if err, ok := a.Value.Any().(error); ok && err != nil {
+				return slog.Attr{Key: a.Key, Value: slog.GroupValue(errorAttrs(err)...)}
+			}
 		}
 		return a
 	}
