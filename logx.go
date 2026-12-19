@@ -5,7 +5,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime/debug"
+	"strings"
 )
 
 // Logger is a *slog.Logger plus lifecycle helpers.
@@ -40,6 +42,9 @@ func New(opts ...Option) (*Logger, error) {
 	cfg := defaults()
 	for _, o := range opts {
 		o(&cfg)
+	}
+	if cfg.dir == "" {
+		cfg.dir = defaultDir()
 	}
 	lv := new(slog.LevelVar)
 	lv.Set(cfg.level)
@@ -185,4 +190,20 @@ func buildVersion() string {
 		return v
 	}
 	return ""
+}
+
+// defaultDir is "<executable dir>/log", falling back to the working directory
+// for `go run` builds. It does not depend on the process working directory,
+// which is often "/" under systemd.
+func defaultDir() string {
+	dir := "."
+	if exe, err := os.Executable(); err == nil {
+		dir = filepath.Dir(exe)
+		if strings.HasPrefix(dir, os.TempDir()) || strings.Contains(dir, "go-build") {
+			if wd, err := os.Getwd(); err == nil {
+				dir = wd
+			}
+		}
+	}
+	return filepath.Join(dir, "log")
 }

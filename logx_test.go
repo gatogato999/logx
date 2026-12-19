@@ -141,3 +141,9 @@ func TestInitSetsDefaultLogger(t *testing.T) {
 		t.Error("slog.Info should reach the log file")
 	}
 }
+
+func TestDefaultDirEndsWithLog(t *testing.T) {
+	if got := defaultDir(); filepath.Base(got) != "log" || !filepath.IsAbs(got) {
+		t.Errorf("defaultDir() = %q", got)
+	}
+}

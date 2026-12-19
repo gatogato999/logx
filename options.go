@@ -37,7 +37,6 @@ type config struct {
 
 func defaults() config {
 	return config{
-		dir:        "log",
 		now:        time.Now,
 		level:      slog.LevelInfo,
 		file:       true,
